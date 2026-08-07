@@ -1,0 +1,60 @@
+{
+  "pluginAlias": "ShellyGen1234",
+  "pluginType": "platform",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "platform": {
+        "type": "string",
+        "const": "ShellyGen1234"
+      },
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "default": "ShellyGen1234"
+      },
+
+      "pollingInterval": {
+        "type": "number",
+        "title": "Polling Intervall (ms)",
+        "default": 5000,
+        "minimum": 1000
+      },
+    "logging": {
+    "type": "string",
+    "title": "Logging Level",
+    "default": "info",
+    "enum": ["debug", "info", "warn", "error"]
+    },
+    "deviceTypes": {
+    "type": "object",
+    "title": "Geräte einzeln aktivieren/deaktivieren",
+    "properties": {
+        "switch": { "type": "boolean", "default": true },
+        "powermeter": { "type": "boolean", "default": true },
+        "flood": { "type": "boolean", "default": true },
+        "motion": { "type": "boolean", "default": true },
+        "bluMotion": { "type": "boolean", "default": true },
+        "threeEM": { "type": "boolean", "default": true }
+    }
+    },
+
+
+      "devices": {
+        "type": "array",
+        "title": "Shelly Geräte (optional, sonst Auto-Discovery)",
+        "items": {
+          "type": "object",
+          "properties": {
+            "ip": {
+              "type": "string",
+              "title": "IP-Adresse"
+            }
+          },
+          "required": ["ip"]
+        }
+      }
+    },
+    "required": ["platform", "name"]
+  }
+}

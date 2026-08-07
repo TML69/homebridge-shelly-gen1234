@@ -1,0 +1,38 @@
+{
+  "name": "homebridge-shelly-gen1234",
+  "version": "0.1.0",
+  "description": "Unified Shelly plugin for Homebridge 2.0 (Gen1–Gen4, BLU, Flood, Motion, 3EM)",
+  "main": "dist/platform.js",
+  "scripts": {
+    "build": "tsc",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "homebridge",
+    "shelly",
+    "gen1",
+    "gen2",
+    "gen3",
+    "gen4",
+    "blu"
+  ],
+  "author": "Thomas",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "homebridge": ">=2.0.0"
+  },
+  "dependencies": {
+    "axios": "^1.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  },
+  "homebridge": {
+    "pluginType": "platform",
+    "schema": "config.schema.json",
+    "alias": "ShellyGen1234",
+    "name": "ShellyGen1234"
+  }
+}
