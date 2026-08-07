@@ -48,6 +48,7 @@ The plugin is built for Homebridge 2.0, supports Child Bridges, and includes rob
 
 ```bash
 sudo npm install -g homebridge-shelly-gen1234
+```
 
 ---
 
@@ -83,52 +84,52 @@ Example configuration
 ### Supported Devices
 
 ## Switches
-Shelly 1 / 1PM
-Shelly 2.5
-Shelly Plus 1 / Plus 1PM
-Shelly Pro 1 / Pro 1PM
-Shelly Mini / Mini Gen3
-Shelly Plug / Plug S / Plug US
+- Shelly 1 / 1PM
+- Shelly 2.5
+- Shelly Plus 1 / Plus 1PM
+- Shelly Pro 1 / Pro 1PM
+- Shelly Mini / Mini Gen3
+- Shelly Plug / Plug S / Plug US
 
 ## PowerMeter
-Shelly 1PM
-Shelly Plug S
-Shelly Plus 1PM
-Shelly Pro 1PM
+- Shelly 1PM
+- Shelly Plug S
+- Shelly Plus 1PM
+- Shelly Pro 1PM
 
 ## Motion Sensors
-Shelly Motion
-Shelly Motion 2
+- Shelly Motion
+- Shelly Motion 2
 
 ## Flood Sensors
-Shelly Flood
+- Shelly Flood
 
 ## 3EM / EM
-Shelly 3EM
-Shelly EM (Phase A/B)
+- Shelly 3EM
+- Shelly EM (Phase A/B)
 
 ## BLU
-Shelly BLU Motion
+- Shelly BLU Motion
 
 ---
 
 ### Architecture Overview
 The plugin is structured into modular components:
 
-platform.ts — discovery, configuration, logging
-utils.ts — retry logic, timeouts, logging-level filtering, offline handling
-accessory-switch.ts
-accessory-powermeter.ts
-accessory-motion.ts
-accessory-flood.ts
-accessory-3em.ts
-accessory-blu-motion.ts
+- platform.ts — discovery, configuration, logging
+- utils.ts — retry logic, timeouts, logging-level filtering, offline handling
+- accessory-switch.ts
+- accessory-powermeter.ts
+- accessory-motion.ts
+- accessory-flood.ts
+- accessory-3em.ts
+- accessory-blu-motion.ts
 
 All accessories use:
-safeRequest()
-httpGet() / httpPost()
-handleOffline() / handleOnline()
-log() with logging-level filtering
+- safeRequest()
+- httpGet() / httpPost()
+- handleOffline() / handleOnline()
+- log() with logging-level filtering
 
 ---
 
