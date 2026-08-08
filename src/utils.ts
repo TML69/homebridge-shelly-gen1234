@@ -14,7 +14,7 @@ export class ShellyUtils {
     const incoming = allowed.indexOf(level);
 
     if (incoming >= current) {
-      this.platform.log[level](msg);
+      (this.platform.log as any)[level](msg);
     }
   }
 
@@ -25,7 +25,9 @@ export class ShellyUtils {
     for (let i = 0; i < retries; i++) {
       try {
         return await fn();
-      } catch (_) {}
+      } catch (err: any) {
+        this.log('warn', `Request failed (attempt ${i + 1}): ${err.message || err}`);
+      }
     }
     return null;
   }
