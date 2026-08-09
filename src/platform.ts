@@ -6,7 +6,7 @@ import {
   PlatformConfig,
 } from 'homebridge';
 
-import axios from 'axios';
+import { axiosInstance } from './utils';
 
 import { AccessorySwitch } from './accessory-switch';
 import { AccessoryPowerMeter } from './accessory-powermeter';
@@ -22,8 +22,17 @@ export = (api: API) => {
   api.registerPlatform(PLATFORM_NAME, ShellyGen1234Platform);
 };
 
+export interface DeviceInfo {
+  ip: string;
+  mac: string;
+  name: string;
+  type: string;
+  gen: number;
+}
+
 export class ShellyGen1234Platform implements DynamicPlatformPlugin {
   private readonly accessories: PlatformAccessory[] = [];
+  private accessoryTimers = new Map<string, NodeJS.Timeout>();
 
   // Konfiguration
   public pollingInterval: number;
@@ -37,22 +46,50 @@ export class ShellyGen1234Platform implements DynamicPlatformPlugin {
   ) {
     this.log.info('ShellyGen1234 Plattform initialisiert');
 
-    // Konfigurationswerte laden
-    this.pollingInterval = this.config.pollingInterval || 5000;
-    this.loggingLevel = this.config.logging || 'info';
-    this.deviceTypes = this.config.deviceTypes || {
-      switch: true,
-      powermeter: true,
-      flood: true,
-      motion: true,
-      bluMotion: true,
-      threeEM: true,
+    // Normalize logging level (accept loggingLevel or logging)
+    this.loggingLevel = (this.config.loggingLevel ?? this.config.logging ?? 'info') as string;
+    this.loggingLevel = this.loggingLevel.toLowerCase();
+    if (!['debug', 'info', 'warn', 'error'].includes(this.loggingLevel)) {
+      this.loggingLevel = 'info';
+    }
+
+    // Normalize polling interval: accept seconds for small values, ms for >= 1000
+    const rawPolling = Number(this.config.pollingInterval ?? 5);
+    this.pollingInterval = Number.isFinite(rawPolling)
+      ? (rawPolling >= 1000 ? rawPolling : rawPolling * 1000)
+      : 5000;
+
+    // Normalize deviceTypes and support alias "3em"
+    const dt = this.config.deviceTypes ?? {};
+    this.deviceTypes = {
+      switch: !!dt.switch,
+      powermeter: !!dt.powermeter,
+      flood: !!dt.flood,
+      motion: !!dt.motion,
+      bluMotion: !!(dt.bluMotion ?? dt['bluMotion']),
+      threeEM: !!(dt.threeEM ?? dt['3em']),
     };
 
     this.api.on('didFinishLaunching', () => {
       this.logLevel('info', 'Homebridge gestartet – beginne Shelly Discovery');
       this.discoverDevices();
     });
+
+    // cleanup timers on shutdown
+    this.api.on('shutdown', () => {
+      this.logLevel('info', 'Shutdown: clear accessory timers');
+      for (const t of this.accessoryTimers.values()) clearInterval(t);
+      this.accessoryTimers.clear();
+    });
+  }
+
+  // allow accessories to register their poll timers so we can clear them on shutdown
+  public registerAccessoryTimer(uuid: string, timer: NodeJS.Timeout) {
+    if (this.accessoryTimers.has(uuid)) {
+      const old = this.accessoryTimers.get(uuid);
+      if (old) clearInterval(old);
+    }
+    this.accessoryTimers.set(uuid, timer);
   }
 
   // Logging-Level-Filter
@@ -84,35 +121,44 @@ export class ShellyGen1234Platform implements DynamicPlatformPlugin {
       ipsToCheck.push(d.ip);
     }
 
-    // Automatische Discovery im Fritzbox-Netz
+    // Automatische Discovery im Fritzbox-Netz (configurable in future)
     for (let i = 1; i <= 254; i++) {
       ipsToCheck.push(`192.168.178.${i}`);
     }
 
     this.logLevel('info', `Prüfe ${ipsToCheck.length} IPs…`);
 
-    for (const ip of ipsToCheck) {
-      try {
-        const info = await this.tryShellyDiscovery(ip);
-        if (!info) continue;
+    // simple concurrency-limited worker pool
+    const concurrency = 20;
+    const queue = ipsToCheck.slice();
 
-        const uuid = this.api.hap.uuid.generate('shelly-' + info.mac);
-        let accessory = this.accessories.find(a => a.UUID === uuid);
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (true) {
+        const ip = queue.shift();
+        if (!ip) break;
+        try {
+          const info = await this.tryShellyDiscovery(ip);
+          if (!info) continue;
 
-        if (!accessory) {
-          accessory = new this.api.platformAccessory(info.name, uuid);
-          this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
-          this.logLevel('info', `Neues Shelly Accessory registriert: ${info.name} (${info.type})`);
-        } else {
-          this.logLevel('debug', `Shelly Accessory aktualisiert: ${info.name}`);
+          const uuid = this.api.hap.uuid.generate('shelly-' + info.mac);
+          let accessory = this.accessories.find(a => a.UUID === uuid);
+
+          if (!accessory) {
+            accessory = new this.api.platformAccessory(info.name, uuid);
+            this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+            this.logLevel('info', `Neues Shelly Accessory registriert: ${info.name} (${info.type})`);
+          } else {
+            this.logLevel('debug', `Shelly Accessory aktualisiert: ${info.name}`);
+          }
+
+          this.setupAccessory(accessory, info);
+        } catch (err: any) {
+          this.logLevel('debug', `IP ${ip} antwortet nicht: ${err?.message ?? err}`);
         }
-
-        this.setupAccessory(accessory, info);
-
-      } catch (err: any) {
-        this.logLevel('debug', `IP ${ip} antwortet nicht`);
       }
-    }
+    });
+
+    await Promise.all(workers);
 
     this.logLevel('info', 'Shelly Discovery abgeschlossen');
   }
@@ -120,10 +166,10 @@ export class ShellyGen1234Platform implements DynamicPlatformPlugin {
   // ---------------------------------------------------------
   // Shelly-Erkennung (RPC + HTTP)
   // ---------------------------------------------------------
-  private async tryShellyDiscovery(ip: string): Promise<any | null> {
+  private async tryShellyDiscovery(ip: string): Promise<DeviceInfo | null> {
     // RPC (Gen2/3/4)
     try {
-      const rpc = await axios.get(`http://${ip}/rpc/Shelly.GetDeviceInfo`, { timeout: 1500 });
+      const rpc = await axiosInstance.get(`http://${ip}/rpc/Shelly.GetDeviceInfo`);
       if (rpc.data && rpc.data.mac) {
         return {
           ip,
@@ -137,7 +183,7 @@ export class ShellyGen1234Platform implements DynamicPlatformPlugin {
 
     // HTTP Gen1
     try {
-      const http = await axios.get(`http://${ip}/status`, { timeout: 1500 });
+      const http = await axiosInstance.get(`http://${ip}/status`);
       if (http.data && http.data.mac) {
         return {
           ip,
