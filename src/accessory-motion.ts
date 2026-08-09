@@ -50,8 +50,9 @@ export class AccessoryMotion {
       .getCharacteristic(this.platform.api.hap.Characteristic.BatteryLevel)
       .onGet(this.getBattery.bind(this));
 
-    setInterval(() => this.updateState(), this.platform.pollingInterval);
-
+    // register the interval with the platform so it can be cleared on shutdown
+    const timer = setInterval(() => this.updateState(), this.platform.pollingInterval);
+    this.platform.registerAccessoryTimer(this.accessory.UUID, timer);
   }
 
   private async getMotion(): Promise<CharacteristicValue> {
@@ -82,70 +83,91 @@ export class AccessoryMotion {
     }
   }
 
-private async updateState() {
-  try {
-    const s = await this.fetchState();
+  private async updateState() {
+    try {
+      const s = await this.fetchState();
 
-    // 6️⃣ Graceful Degradation: Gerät offline?
-    if (!s) {
-      this.utils.log('warn', `${this.name} ist offline`);
+      // 6️⃣ Graceful Degradation: Gerät offline?
+      if (!s) {
+        this.utils.log('warn', `${this.name} ist offline`);
 
-      this.utils.handleOffline(this.motionService);
-      this.utils.handleOffline(this.luxService);
-      this.utils.handleOffline(this.batteryService);
+        this.utils.handleOffline(this.motionService);
+        this.utils.handleOffline(this.luxService);
+        this.utils.handleOffline(this.batteryService);
 
-      return;
+        return;
+      }
+
+      // Gerät ist online
+      this.utils.handleOnline(this.motionService);
+      this.utils.handleOnline(this.luxService);
+      this.utils.handleOnline(this.batteryService);
+
+      // 9️⃣ Logging-Level
+      this.utils.log(
+        'debug',
+        `Motion Update für ${this.name}: motion=${s.motion}, lux=${s.lux}, battery=${s.battery}`
+      );
+
+      // Motion
+      this.motionService.updateCharacteristic(
+        this.platform.api.hap.Characteristic.MotionDetected,
+        s.motion ? true : false,
+      );
+
+      // Lux
+      this.luxService.updateCharacteristic(
+        this.platform.api.hap.Characteristic.CurrentAmbientLightLevel,
+        s.lux ?? 0.1,
+      );
+
+      // Batterie
+      this.batteryService.updateCharacteristic(
+        this.platform.api.hap.Characteristic.BatteryLevel,
+        s.battery ?? 100,
+      );
+
+    } catch (err: any) {
+      // 8️⃣ Retry steckt in fetchState()
+      this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
+    }
+  }
+
+
+  private async fetchState(): Promise<any | null> {
+
+    // Gen1: stick with /status
+    if (this.info.gen === 1) {
+      const res = await this.utils.httpGet(`http://${this.ip}/status`);
+      if (!res) return null;
+
+      return {
+        motion: res.motion ?? false,
+        lux: res.lux ?? 0.1,
+        battery: res.battery ?? 100,
+      };
     }
 
-    // Gerät ist online
-    this.utils.handleOnline(this.motionService);
-    this.utils.handleOnline(this.luxService);
-    this.utils.handleOnline(this.batteryService);
+    // Gen2/3/4: try HTTP /status first (some devices still expose it), then RPC fallback
+    const httpRes = await this.utils.httpGet(`http://${this.ip}/status`);
+    if (httpRes) {
+      return {
+        motion: httpRes.motion ?? httpRes.motion_detected ?? false,
+        lux: httpRes.lux ?? httpRes.light ?? 0.1,
+        battery: httpRes.battery ?? httpRes.batt ?? 100,
+      };
+    }
 
-    // 9️⃣ Logging-Level
-    this.utils.log(
-      'debug',
-      `Motion Update für ${this.name}: motion=${s.motion}, lux=${s.lux}, battery=${s.battery}`
-    );
+    // RPC fallback: attempt a sensor RPC and normalize common shapes.
+    // (Some Gen2/3/4 devices expose sensor state via RPC; normalize whatever we get.)
+    const rpcRes = await this.utils.httpPost(`http://${this.ip}/rpc/Sensor.Get`, { id: 0 });
+    if (!rpcRes) return null;
 
-    // Motion
-    this.motionService.updateCharacteristic(
-      this.platform.api.hap.Characteristic.MotionDetected,
-      s.motion ? true : false,
-    );
-
-    // Lux
-    this.luxService.updateCharacteristic(
-      this.platform.api.hap.Characteristic.CurrentAmbientLightLevel,
-      s.lux ?? 0.1,
-    );
-
-    // Batterie
-    this.batteryService.updateCharacteristic(
-      this.platform.api.hap.Characteristic.BatteryLevel,
-      s.battery ?? 100,
-    );
-
-  } catch (err: any) {
-    // 8️⃣ Retry steckt in fetchState()
-    this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
+    return {
+      motion: rpcRes.motion ?? rpcRes.motion_detected ?? rpcRes.value?.motion ?? false,
+      lux: rpcRes.lux ?? rpcRes.light ?? rpcRes.value?.lux ?? 0.1,
+      battery: rpcRes.battery ?? rpcRes.batt ?? rpcRes.value?.battery ?? 100,
+    };
   }
-}
-
-
-private async fetchState(): Promise<any | null> {
-
-  // 7️⃣ + 8️⃣ + 9️⃣: httpGet nutzen (Timeout + Retry + Logging)
-  const res = await this.utils.httpGet(`http://${this.ip}/status`);
-
-  // 6️⃣ Graceful Degradation: Gerät offline?
-  if (!res) return null;
-
-  return {
-    motion: res.motion ?? false,
-    lux: res.lux ?? 0.1,
-    battery: res.battery ?? 100,
-  };
-}
 
 }
