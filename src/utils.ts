@@ -1,5 +1,7 @@
 import axios from 'axios';
-import { ShellyGen1234Platform } from './platform';
+import type { ShellyGen1234Platform } from './platform';
+
+export const axiosInstance = axios.create({ timeout: 1500 });
 
 export class ShellyUtils {
 
@@ -10,25 +12,40 @@ export class ShellyUtils {
   // ---------------------------------------------------------
   log(level: string, msg: string) {
     const allowed = ['debug', 'info', 'warn', 'error'];
-    const current = allowed.indexOf(this.platform.loggingLevel);
+    const currentLevel = allowed.includes(this.platform.loggingLevel)
+      ? this.platform.loggingLevel
+      : 'info';
+
+    const current = allowed.indexOf(currentLevel);
     const incoming = allowed.indexOf(level);
 
     if (incoming >= current) {
-      (this.platform.log as any)[level](msg);
+      try {
+        (this.platform.log as any)[level]?.(msg);
+      } catch {
+        // fallback
+        (this.platform.log as any).info(msg);
+      }
     }
   }
 
   // ---------------------------------------------------------
-  // Retry-Mechanismus
+  // Retry-Mechanismus mit einfachem Backoff
   // ---------------------------------------------------------
-  async safeRequest(fn: Function, retries = 2): Promise<any> {
+  async safeRequest<T>(fn: () => Promise<T>, retries = 2, baseDelay = 100): Promise<T | null> {
+    let lastErr: any = null;
     for (let i = 0; i < retries; i++) {
       try {
         return await fn();
       } catch (err: any) {
-        this.log('warn', `Request failed (attempt ${i + 1}): ${err.message || err}`);
+        lastErr = err;
+        this.log('warn', `Request failed (attempt ${i + 1}): ${err?.message ?? err}`);
+        // exponential backoff
+        const delay = baseDelay * Math.pow(2, i);
+        await new Promise(res => setTimeout(res, delay));
       }
     }
+    this.log('debug', `All retries failed: ${lastErr?.message ?? lastErr}`);
     return null;
   }
 
@@ -38,7 +55,7 @@ export class ShellyUtils {
   async httpGet(url: string): Promise<any | null> {
     return this.safeRequest(async () => {
       this.log('debug', `GET ${url}`);
-      const res = await axios.get(url, { timeout: 1500 });
+      const res = await axiosInstance.get(url);
       return res.data;
     });
   }
@@ -49,7 +66,7 @@ export class ShellyUtils {
   async httpPost(url: string, body: any): Promise<any | null> {
     return this.safeRequest(async () => {
       this.log('debug', `POST ${url}`);
-      const res = await axios.post(url, body, { timeout: 1500 });
+      const res = await axiosInstance.post(url, body);
       return res.data;
     });
   }
@@ -58,16 +75,24 @@ export class ShellyUtils {
   // Graceful Degradation (StatusFault setzen)
   // ---------------------------------------------------------
   handleOffline(service: any) {
-    service.updateCharacteristic(
-      this.platform.api.hap.Characteristic.StatusFault,
-      1
-    );
+    try {
+      service.updateCharacteristic(
+        this.platform.api.hap.Characteristic.StatusFault,
+        1
+      );
+    } catch (e) {
+      this.log('warn', `handleOffline failed: ${e}`);
+    }
   }
 
   handleOnline(service: any) {
-    service.updateCharacteristic(
-      this.platform.api.hap.Characteristic.StatusFault,
-      0
-    );
+    try {
+      service.updateCharacteristic(
+        this.platform.api.hap.Characteristic.StatusFault,
+        0
+      );
+    } catch (e) {
+      this.log('warn', `handleOnline failed: ${e}`);
+    }
   }
 }
