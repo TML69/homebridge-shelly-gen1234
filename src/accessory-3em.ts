@@ -13,6 +13,7 @@ export class Accessory3EM {
   private phaseC: Service;
   private readonly ip: string;
   private readonly name: string;
+  private readonly utils: ShellyUtils;
 
   constructor(
     private readonly platform: ShellyGen1234Platform,
@@ -21,6 +22,7 @@ export class Accessory3EM {
   ) {
     this.ip = info.ip;
     this.name = info.name;
+    this.utils = new ShellyUtils(this.platform);
 
     this.platform.log.info(`Initialisiere 3EM: ${this.name}`);
 
@@ -38,6 +40,18 @@ export class Accessory3EM {
 
     setInterval(() => this.updateState(), this.platform.pollingInterval);
 
+  }
+
+  private async fetchState(): Promise<any | null> {
+    const res = await this.utils.httpGet(`http://${this.ip}/status`);
+
+    if (!res) return null;
+
+    return {
+      pA: res.emeters?.[0]?.power ?? res.a?.power ?? 0,
+      pB: res.emeters?.[1]?.power ?? res.b?.power ?? 0,
+      pC: res.emeters?.[2]?.power ?? res.c?.power ?? 0,
+    };
   }
 
 private async updateState() {

@@ -14,6 +14,7 @@ export class AccessoryFlood {
   private batteryService: Service;
   private readonly ip: string;
   private readonly name: string;
+  private readonly utils: ShellyUtils;
 
   constructor(
     private readonly platform: ShellyGen1234Platform,
@@ -22,6 +23,7 @@ export class AccessoryFlood {
   ) {
     this.ip = info.ip;
     this.name = info.name;
+    this.utils = new ShellyUtils(this.platform);
 
     this.platform.log.info(`Initialisiere Flood Sensor: ${this.name}`);
 

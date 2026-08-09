@@ -12,6 +12,7 @@ export class AccessoryPowerMeter {
   private service: Service;
   private readonly ip: string;
   private readonly name: string;
+  private readonly utils: ShellyUtils;
 
   constructor(
     private readonly platform: ShellyGen1234Platform,
@@ -20,6 +21,7 @@ export class AccessoryPowerMeter {
   ) {
     this.ip = info.ip;
     this.name = info.name;
+    this.utils = new ShellyUtils(this.platform);
 
     this.platform.log.info(`Initialisiere PowerMeter: ${this.name}`);
 

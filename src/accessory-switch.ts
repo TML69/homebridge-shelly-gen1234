@@ -14,6 +14,7 @@ export class AccessorySwitch {
   private readonly ip: string;
   private readonly type: string;
   private readonly name: string;
+  private readonly utils: ShellyUtils;
 
   constructor(
     private readonly platform: ShellyGen1234Platform,
@@ -23,6 +24,7 @@ export class AccessorySwitch {
     this.ip = info.ip;
     this.type = info.type;
     this.name = info.name;
+    this.utils = new ShellyUtils(this.platform);
 
     this.platform.log.info(`Initialisiere Switch Accessory: ${this.name} (${this.type})`);
 
