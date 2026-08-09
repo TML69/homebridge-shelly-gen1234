@@ -3,7 +3,6 @@ import {
   PlatformAccessory,
   CharacteristicValue,
 } from 'homebridge';
-import axios from 'axios';
 import { ShellyGen1234Platform } from './platform';
 import { ShellyUtils } from './utils';
 
@@ -40,6 +39,7 @@ export class AccessoryPowerMeter {
   private async getPower(): Promise<CharacteristicValue> {
     try {
       const state = await this.fetchState();
+      if (!state) return 0;
       return state.power || 0;
     } catch {
       return 0;
@@ -70,7 +70,7 @@ private async updateState() {
     );
 
   } catch (err: any) {
-    // 8️⃣ Retry-Mechanismus steckt in fetchState()
+    // 8️⃣ Retry steckt in fetchState()
     this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
   }
 }
