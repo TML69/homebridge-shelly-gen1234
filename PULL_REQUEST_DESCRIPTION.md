@@ -1,12 +1,12 @@
-# Pull Request: Fix: safe logger calls, add null-guards and remove unused imports
+# Chore: update package.json
 
-This pull request contains the following changes:
+This change updates package.json on the feature branch `fix/full-config-normalization-and-cleanup`.
 
-- Use safe logger access to avoid TypeScript errors when indexing `Logger`.
-- Add null-guards and try/catch blocks for accessory `onGet` handlers to avoid runtime exceptions when devices are offline.
-- Remove unused `axios` imports from accessory files where HTTP calls are delegated to ShellyUtils.
+What changed:
+- Added `peerDependencies.homebridge` to encourage correct host version.
+- Added `devDependencies` useful for TypeScript development and linting.
+- Added `scripts.lint`, `scripts.test`, and `scripts.build`.
+- Added `files` to include dist/, config.schema.json and README.md in published package.
+- Added `repository`, `bugs` and `homepage` metadata.
 
-Why:
-- Prevent TypeScript compile-time errors and runtime exceptions in Homebridge.
-
-If you want additional changes (concurrency in discovery, interval cleanup, or stricter typing), I can add them in follow-ups.
+This commit is intentionally limited to package.json only.
