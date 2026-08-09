@@ -32,8 +32,9 @@ export class AccessoryPowerMeter {
       .getCharacteristic(this.platform.api.hap.Characteristic.CurrentConsumption)
       .onGet(this.getPower.bind(this));
 
-    setInterval(() => this.updateState(), this.platform.pollingInterval);
-
+    // register the interval with the platform so it can be cleared on shutdown
+    const timer = setInterval(() => this.updateState(), this.platform.pollingInterval);
+    this.platform.registerAccessoryTimer(this.accessory.UUID, timer);
   }
 
   private async getPower(): Promise<CharacteristicValue> {
@@ -46,58 +47,58 @@ export class AccessoryPowerMeter {
     }
   }
 
-private async updateState() {
-  try {
-    const state = await this.fetchState();
+  private async updateState() {
+    try {
+      const state = await this.fetchState();
 
-    // 6️⃣ Graceful Degradation: Gerät offline?
-    if (!state) {
-      this.utils.log('warn', `${this.name} ist offline`);
-      this.utils.handleOffline(this.service);
-      return;
+      // 6️⃣ Graceful Degradation: Gerät offline?
+      if (!state) {
+        this.utils.log('warn', `${this.name} ist offline`);
+        this.utils.handleOffline(this.service);
+        return;
+      }
+
+      // Gerät ist online
+      this.utils.handleOnline(this.service);
+
+      // 9️⃣ Logging-Level
+      this.utils.log('debug', `PowerMeter Update für ${this.name}: power=${state.power}`);
+
+      // Power-Wert aktualisieren
+      this.service.updateCharacteristic(
+        this.platform.api.hap.Characteristic.CurrentConsumption,
+        state.power || 0,
+      );
+
+    } catch (err: any) {
+      // 8️⃣ Retry steckt in fetchState()
+      this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
+    }
+  }
+
+
+  private async fetchState(): Promise<any | null> {
+
+    // Gen1 Geräte
+    if (this.info.gen === 1) {
+      const res = await this.utils.httpGet(`http://${this.ip}/status`);
+      if (!res) return null; // Gerät offline → updateState() setzt StatusFault
+
+      return {
+        power: res.meters?.[0]?.power ?? 0,
+      };
     }
 
-    // Gerät ist online
-    this.utils.handleOnline(this.service);
+    // Gen2/3/4 RPC
+    const res = await this.utils.httpPost(`http://${this.ip}/rpc/Switch.GetStatus`, {
+      id: 0,
+    });
 
-    // 9️⃣ Logging-Level
-    this.utils.log('debug', `PowerMeter Update für ${this.name}: power=${state.power}`);
-
-    // Power-Wert aktualisieren
-    this.service.updateCharacteristic(
-      this.platform.api.hap.Characteristic.CurrentConsumption,
-      state.power || 0,
-    );
-
-  } catch (err: any) {
-    // 8️⃣ Retry steckt in fetchState()
-    this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
-  }
-}
-
-
-private async fetchState(): Promise<any | null> {
-
-  // Gen1 Geräte
-  if (this.info.gen === 1) {
-    const res = await this.utils.httpGet(`http://${this.ip}/status`);
-    if (!res) return null; // Gerät offline → updateState() setzt StatusFault
+    if (!res) return null; // Gerät offline
 
     return {
-      power: res.meters?.[0]?.power ?? 0,
+      power: res.apower ?? 0,
     };
   }
-
-  // Gen2/3/4 RPC
-  const res = await this.utils.httpPost(`http://${this.ip}/rpc/Switch.GetStatus`, {
-    id: 0,
-  });
-
-  if (!res) return null; // Gerät offline
-
-  return {
-    power: res.apower ?? 0,
-  };
-}
 
 }
