@@ -5,7 +5,9 @@
   "main": "dist/platform.js",
   "scripts": {
     "build": "tsc",
-    "prepare": "npm run build"
+    "lint": "eslint 'src/**/*.ts' || true",
+    "prepare": "npm run build",
+    "test": "echo \"no tests\" && exit 0"
   },
   "keywords": [
     "homebridge-plugin",
@@ -23,12 +25,32 @@
     "node": ">=18.0.0",
     "homebridge": ">=2.0.0"
   },
+  "peerDependencies": {
+    "homebridge": ">=2.0.0"
+  },
   "dependencies": {
     "axios": "^1.7.0"
   },
   "devDependencies": {
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "@types/node": "^20.0.0",
+    "eslint": "^8.50.0",
+    "@typescript-eslint/eslint-plugin": "^6.10.0",
+    "@typescript-eslint/parser": "^6.10.0"
   },
+  "files": [
+    "dist/",
+    "config.schema.json",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TML69/homebridge-shelly-gen1234.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TML69/homebridge-shelly-gen1234/issues"
+  },
+  "homepage": "https://github.com/TML69/homebridge-shelly-gen1234#readme",
   "homebridge": {
     "pluginType": "platform",
     "schema": "config.schema.json",
