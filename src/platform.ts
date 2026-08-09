@@ -62,7 +62,8 @@ export class ShellyGen1234Platform implements DynamicPlatformPlugin {
     const incoming = levels.indexOf(level);
 
     if (incoming >= current) {
-      this.log[level](msg);
+      // avoid indexing error on Logger type
+      (this.log as any)[level]?.(msg);
     }
   }
 

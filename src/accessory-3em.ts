@@ -2,7 +2,6 @@ import {
   Service,
   PlatformAccessory,
 } from 'homebridge';
-import axios from 'axios';
 import { ShellyGen1234Platform } from './platform';
 import { ShellyUtils } from './utils';
 

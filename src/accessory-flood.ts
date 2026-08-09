@@ -3,7 +3,6 @@ import {
   PlatformAccessory,
   CharacteristicValue,
 } from 'homebridge';
-import axios from 'axios';
 import { ShellyGen1234Platform } from './platform';
 import { ShellyUtils } from './utils';
 
@@ -56,18 +55,31 @@ export class AccessoryFlood {
   }
 
   private async getLeak(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.leak ? 1 : 0;
+    try {
+      const s = await this.fetchState();
+      if (!s) return 0;
+      return s.leak ? 1 : 0;
+    } catch {
+      return 0;
+    }
   }
 
   private async getTemp(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.temp ?? 0;
+    try {
+      const s = await this.fetchState();
+      return s ? (s.temp ?? 0) : 0;
+    } catch {
+      return 0;
+    }
   }
 
   private async getBattery(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.battery ?? 100;
+    try {
+      const s = await this.fetchState();
+      return s ? (s.battery ?? 100) : 100;
+    } catch {
+      return 100;
+    }
   }
 
 private async updateState() {

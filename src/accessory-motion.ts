@@ -3,7 +3,6 @@ import {
   PlatformAccessory,
   CharacteristicValue,
 } from 'homebridge';
-import axios from 'axios';
 import { ShellyGen1234Platform } from './platform';
 import { ShellyUtils } from './utils';
 
@@ -56,18 +55,31 @@ export class AccessoryMotion {
   }
 
   private async getMotion(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.motion ? true : false;
+    try {
+      const s = await this.fetchState();
+      if (!s) return false;
+      return !!s.motion;
+    } catch {
+      return false;
+    }
   }
 
   private async getLux(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.lux ?? 0.1;
+    try {
+      const s = await this.fetchState();
+      return s ? (s.lux ?? 0.1) : 0.1;
+    } catch {
+      return 0.1;
+    }
   }
 
   private async getBattery(): Promise<CharacteristicValue> {
-    const s = await this.fetchState();
-    return s.battery ?? 100;
+    try {
+      const s = await this.fetchState();
+      return s ? (s.battery ?? 100) : 100;
+    } catch {
+      return 100;
+    }
   }
 
 private async updateState() {
