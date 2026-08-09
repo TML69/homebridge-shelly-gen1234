@@ -3,7 +3,6 @@ import {
   PlatformAccessory,
   CharacteristicValue,
 } from 'homebridge';
-import axios from 'axios';
 import { ShellyGen1234Platform } from './platform';
 import { ShellyUtils } from './utils';
 
@@ -15,6 +14,7 @@ export class AccessorySwitch {
   private readonly type: string;
   private readonly name: string;
   private readonly utils: ShellyUtils;
+  private _timer?: NodeJS.Timeout;
 
   constructor(
     private readonly platform: ShellyGen1234Platform,
@@ -30,8 +30,8 @@ export class AccessorySwitch {
 
     // HomeKit Switch Service
     this.service =
-      this.accessory.getService(Service.Switch) ||
-      this.accessory.addService(Service.Switch, this.name);
+      this.accessory.getService(this.platform.api.hap.Service.Switch) ||
+      this.accessory.addService(this.platform.api.hap.Service.Switch, this.name);
 
     this.service
       .getCharacteristic(this.platform.api.hap.Characteristic.On)
@@ -41,8 +41,8 @@ export class AccessorySwitch {
     // Optional: PowerMeter (PM-Geräte)
     if (this.hasPowerMeter()) {
       this.powerService =
-        this.accessory.getService('Power Meter') ||
-        this.accessory.addService(Service.Outlet, `${this.name} Power`);
+        this.accessory.getService(this.platform.api.hap.Service.Outlet) ||
+        this.accessory.addService(this.platform.api.hap.Service.Outlet, `${this.name} Power`);
 
       this.powerService
         .getCharacteristic(this.platform.api.hap.Characteristic.CurrentConsumption)
@@ -50,7 +50,8 @@ export class AccessorySwitch {
     }
 
     // Polling
-    setInterval(() => this.updateState(), this.platform.pollingInterval);
+    this._timer = setInterval(() => this.updateState(), this.platform.pollingInterval);
+    this.platform.registerAccessoryTimer(this.accessory.UUID, this._timer);
 
   }
 
@@ -70,7 +71,7 @@ export class AccessorySwitch {
   private async getOn(): Promise<CharacteristicValue> {
     try {
       const state = await this.fetchState();
-      return state.ison;
+      return state?.ison ?? false;
     } catch (err) {
       this.platform.log.error(`Fehler beim Lesen des Switch-Zustands (${this.name})`);
       return false;
@@ -84,10 +85,10 @@ export class AccessorySwitch {
     try {
       if (this.info.gen === 1) {
         // Gen1 HTTP
-        await axios.get(`http://${this.ip}/relay/0?turn=${value ? 'on' : 'off'}`);
+        await this.utils.httpGet(`http://${this.ip}/relay/0?turn=${value ? 'on' : 'off'}`);
       } else {
         // Gen2/3/4 RPC
-        await axios.post(`http://${this.ip}/rpc/Switch.Set`, {
+        await this.utils.httpPost(`http://${this.ip}/rpc/Switch.Set`, {
           id: 0,
           on: value ? true : false,
         });
@@ -103,7 +104,7 @@ export class AccessorySwitch {
   private async getPower(): Promise<number> {
     try {
       const state = await this.fetchState();
-      return state.power || 0;
+      return state?.power ?? 0;
     } catch (err) {
       return 0;
     }
@@ -112,72 +113,72 @@ export class AccessorySwitch {
   // -----------------------------
   // Polling
   // -----------------------------
-private async updateState() {
-  try {
-    const state = await this.fetchState();
+ private async updateState() {
+   try {
+     const state = await this.fetchState();
 
-    // 6️⃣ Graceful Degradation: Gerät offline?
-    if (!state) {
-      this.utils.log('warn', `${this.name} ist offline`);
-      this.utils.handleOffline(this.service);
-      return;
-    }
+     // 6️⃣ Graceful Degradation: Gerät offline?
+     if (!state) {
+       this.utils.log('warn', `${this.name} ist offline`);
+       this.utils.handleOffline(this.service);
+       return;
+     }
 
-    // Gerät ist online
-    this.utils.handleOnline(this.service);
+     // Gerät ist online
+     this.utils.handleOnline(this.service);
 
-    // 9️⃣ Logging-Level
-    this.utils.log('debug', `UpdateState für ${this.name}: ison=${state.ison}, power=${state.power}`);
+     // 9️⃣ Logging-Level
+     this.utils.log('debug', `UpdateState für ${this.name}: ison=${state.ison}, power=${state.power}`);
 
-    // Switch-Zustand aktualisieren
-    this.service.updateCharacteristic(
-      this.platform.api.hap.Characteristic.On,
-      state.ison,
-    );
+     // Switch-Zustand aktualisieren
+     this.service.updateCharacteristic(
+       this.platform.api.hap.Characteristic.On,
+       state.ison,
+     );
 
-    // PowerMeter (falls vorhanden)
-    if (this.powerService && state.power !== undefined) {
-      this.powerService.updateCharacteristic(
-        this.platform.api.hap.Characteristic.CurrentConsumption,
-        state.power,
-      );
-    }
+     // PowerMeter (falls vorhanden)
+     if (this.powerService && state.power !== undefined) {
+       this.powerService.updateCharacteristic(
+         this.platform.api.hap.Characteristic.CurrentConsumption,
+         state.power,
+       );
+     }
 
-  } catch (err: any) {
-    // 8️⃣ Retry-Mechanismus greift bereits in fetchState()
-    // Hier nur Logging
-    this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
-  }
-}
+   } catch (err: any) {
+     // 8️⃣ Retry-Mechanismus greift bereits in fetchState()
+     // Hier nur Logging
+     this.utils.log('error', `UpdateState Fehler bei ${this.name}: ${err.message}`);
+   }
+ }
 
 
   // -----------------------------
   // Shelly State Fetch (HTTP + RPC)
   // -----------------------------
-private async fetchState(): Promise<any | null> {
+ private async fetchState(): Promise<any | null> {
 
-  // 7️⃣ + 8️⃣ + 9️⃣: httpGet/httpPost nutzen (Timeout + Retry + Logging)
-  if (this.info.gen === 1) {
-    const res = await this.utils.httpGet(`http://${this.ip}/status`);
-    if (!res) return null; // 6️⃣ Graceful Degradation: offline melden
+   // 7️⃣ + 8️⃣ + 9️⃣: httpGet/httpPost nutzen (Timeout + Retry + Logging)
+   if (this.info.gen === 1) {
+     const res = await this.utils.httpGet(`http://${this.ip}/status`);
+     if (!res) return null; // 6️⃣ Graceful Degradation: offline melden
 
-    return {
-      ison: res.relays?.[0]?.ison ?? false,
-      power: res.meters?.[0]?.power ?? 0,
-    };
-  }
+     return {
+       ison: res.relays?.[0]?.ison ?? false,
+       power: res.meters?.[0]?.power ?? 0,
+     };
+   }
 
-  // Gen2/3/4 RPC
-  const res = await this.utils.httpPost(`http://${this.ip}/rpc/Switch.GetStatus`, {
-    id: 0,
-  });
+   // Gen2/3/4 RPC
+   const res = await this.utils.httpPost(`http://${this.ip}/rpc/Switch.GetStatus`, {
+     id: 0,
+   });
 
-  if (!res) return null; // 6️⃣ offline
+   if (!res) return null; // 6️⃣ offline
 
-  return {
-    ison: res.output ?? false,
-    power: res.apower ?? 0,
-  };
-}
+   return {
+     ison: res.output ?? false,
+     power: res.apower ?? 0,
+   };
+ }
 
 }
